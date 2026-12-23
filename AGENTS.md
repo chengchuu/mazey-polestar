@@ -25,6 +25,8 @@ For local dependency operations, use pnpm; run project scripts and inspect packa
 
 `.github/workflows/publish-npm.yml` uses Node.js 22 and `npm install` without npm dependency caching. It runs `npm run build --if-present` and `npm test`; because `build` is a no-op, the workflow does not regenerate entry bundles. A push to `release/v*` runs the publish job after tests; pull requests and manual dispatch run the test job only. Rebuild and review tracked `lib/` artifacts for source changes before a release.
 
+Both jobs use npm 11.18.0. The publish job grants `id-token: write` for npm trusted publishing, retains `GITHUB_TOKEN` authentication for GitHub Packages, and has `contents: write` for release tags. The package repository URL must match the publishing repository for npm provenance.
+
 ## Coding Style & Naming Conventions
 
 JavaScript uses ESLint Standard style with repository overrides: 2-space indentation, semicolons required, double quotes, `const`/`let` instead of `var`, and a 120-character warning limit. Use ES modules in `src/` and CommonJS in Webpack/config files. Name page folders by `ENTRY` because Webpack resolves `./src/pages/${ENTRY}/index.js`. Keep userscript selectors, storage keys, and metadata centralized.
