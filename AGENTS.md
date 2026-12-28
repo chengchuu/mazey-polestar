@@ -37,8 +37,9 @@ The Redirect entry is served at `127.0.0.1:4131/redirect.js` without a reload
 client. Its consuming HTML lives in `pages`, with Base CSS from `mazey.css`.
 The deferred entry initializes the four `redirect*` element IDs supplied by the
 page. Preserve exact Mazey `isValidUrl()` acceptance, one nonempty query value,
-text-only destination rendering, and navigation only through Continue. Refresh
-manually after changes; no backend integration belongs to this module.
+text-only destination rendering, and navigation only when the user activates
+the destination link or Continue. Refresh manually after changes. No backend
+integration belongs to this module.
 
 For source changes, run `npm test`, a no-fix ESLint check such as `./node_modules/.bin/eslint src --ext .js`, and the relevant build. `npm run lint:fix` writes source files. The WordPress regression test keeps the compatibility entry and committed artifact log-only while the legacy source remains outside active build paths. For `webhook`, run `npm run build:webhook` and manually verify metadata, selectors, storage behavior, and endpoint setup in Tampermonkey. For `link`, run `npm run dev` with the sibling HTML and CSS development servers, then check `127.0.0.1:4130/link/` in a browser. Name new tests with a `.test.js` suffix.
 

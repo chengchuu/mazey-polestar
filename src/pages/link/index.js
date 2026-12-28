@@ -3,13 +3,14 @@ import { createRoot } from "react-dom/client";
 import { Provider, useDispatch, useSelector } from "react-redux";
 import { CopyToClipboard } from "react-copy-to-clipboard";
 import QRCodeStyling from "qr-code-styling";
+import { QRCodeFavBase64 } from "./images";
 import {
-  addStyle, genCustomConsole, getQueryParam, loadScript,
+  escapeHTML, genCustomConsole, getQueryParam, loadScript,
   mTrim, updateQueryParam, genHashCode, isValidHttpUrl,
-  genStyleString, getBrowserInfo,
+  getBrowserInfo,
 } from "mazey";
 import {
-  getQueryParamUltimate, isHtmlTag, isValidAnyUrl, isValidENCode,
+  getQueryParamUltimate, stripHtmlTags, isValidAnyUrl, isValidENCode,
   getStringLength,
 } from "./utils";
 import { linkBaseUrl, useGenerateShortLinkMutation } from "./linkApi";
@@ -21,7 +22,6 @@ const Tiny = () => {
   const TinyCon = genCustomConsole("[Link]", { showDate: true, enabled: isDebug });
   const foreignBaseUrl = window.LINK_FOREIGN_BASE_URL || window.TINY_FOREIGN_BASE_URL || "";
   const libBaseUrl = "//i.mazey.net/lib";
-  const QRCodeFav = "https://i.mazey.net/icon/fav/logo-dark-circle-32x32.png";
   const defaultTinyTitle = "备用链接";
   const dispatch = useDispatch();
   const [ generateShortLink ] = useGenerateShortLinkMutation();
@@ -32,39 +32,38 @@ const Tiny = () => {
     backupTinyLinks,
   } = useSelector(selectLinkState);
   const ref = useRef(null);
-  let msgLink = "";
+  const requestId = useRef(0);
 
   useEffect(() => {
     TinyCon.log("Start");
-    localStorage.setItem("mazey_loaded_tiny", "1");
-    // Load
+    try {
+      localStorage.setItem("mazey_loaded_tiny", "1");
+    } catch (error) {
+      TinyCon.error(error);
+    }
+    const queryMessage = getQueryParam("msg");
+    if (queryMessage) {
+      dispatch(linkActions.setTinyLink(queryMessage));
+      dispatch(linkActions.setQueryMsg(queryMessage));
+    }
     (async () => {
       if (!(window.$ || window.jQuery)) {
         await loadScript(`${libBaseUrl}/jquery/2.1.1/jquery.min.js`);
       }
-      await loadScript(`${libBaseUrl}/layer/layer.js`)
-        .then(() => {
-          dispatch(linkActions.setLoadedLayer(true));
-        });
-      const tempQueryMsg = getQueryParam("msg");
-      if (tempQueryMsg) {
-        dispatch(linkActions.setTinyLink(tempQueryMsg));
-        dispatch(linkActions.setQueryMsg(tempQueryMsg));
-        msg("消息接收成功");
+      await loadScript(`${libBaseUrl}/layer/layer.js`);
+      const { layer } = window;
+      if (!layer || ![ "confirm", "load", "close", "msg" ].every(name => typeof layer[name] === "function")) {
+        TinyCon.error("Layer did not initialize");
+        return;
       }
-    })();
+      dispatch(linkActions.setLoadedLayer(true));
+      if (queryMessage && requestId.current === 0) msg("消息接收成功");
+    })().catch(error => TinyCon.error(error));
   }, []);
 
-  const msg = (content, tryAgain = true) => {
-    if (loadedLayer) {
+  const msg = content => {
+    if (window.layer && typeof window.layer.msg === "function") {
       window.layer.msg(content, { time: 2 * 1000 });
-    } else if (window.layer && typeof window.layer === "object") {
-      window.layer.msg(content, { time: 2 * 1000 });
-    } else if (tryAgain === true) {
-      TinyCon.log("Try Again", tryAgain);
-      setTimeout(() => {
-        msg(content, false);
-      }, 1000);
     }
   };
 
@@ -80,79 +79,24 @@ const Tiny = () => {
     });
   };
 
-  const hashCodeToLink = hashCode => {
-    if (typeof hashCode === "string" && hashCode.length <= 4 && isValidENCode(hashCode)) {
-      let link = `${linkBaseUrl}/t/${hashCode.toLowerCase()}`;
-      if (!link.includes("http") && !link.includes("https")) {
-        link = `https:${link}`;
-      }
-      TinyCon.log("Link", link);
-      loadedLayer && window.layer.confirm(`检测到输入短字符，将跳转至：<br />${link}`, {
+  const confirmInput = (prompt, value) => {
+    if (!loadedLayer) return window.confirm(`${prompt}\n${value}`);
+    return new Promise(resolve => {
+      const cancel = () => resolve(false);
+      window.layer.confirm(`${prompt}<br />${escapeHTML(value)}`, {
         title: "提示",
         btn: [ "确认", "取消" ],
-      }, function () {
-        window.open(link);
-      }, function () {
-        msg("已取消");
-      });
-      return true;
-    }
-    return false;
-  };
-
-  const convertToMsg = link => {
-    let ok, retLink;
-    const status = new Promise(resolve => {
-      ok = resolve;
+        cancel,
+      }, index => {
+        resolve(true);
+        window.layer.close(index);
+      }, cancel);
     });
-    if (!isValidAnyUrl(link)) {
-      TinyCon.log("convertToMsg Link", link);
-      let linkForMsg = link;
-      let isTag = false;
-      if (isHtmlTag(linkForMsg)) {
-        linkForMsg = linkForMsg.replace(/<[^>]+>/g, "");
-        isTag = true;
-      }
-      loadedLayer && window.layer.confirm(`检测到输入${isTag ? "标签" : "文字"}，将通过短链传递：<br />${linkForMsg}`, {
-        title: "提示",
-        btn: [ "确认", "取消" ],
-      }, function () {
-        TinyCon.log("linkForMsg", linkForMsg);
-        const enMsg = encodeURIComponent(linkForMsg);
-        retLink = updateQueryParam(location.href, "msg", enMsg);
-        TinyCon.log("retLink", retLink);
-        ok(retLink);
-      }, function () {
-        msg("已取消");
-        ok("cancel");
-      });
-    } else {
-      ok("valid");
-    }
-    return status;
-  };
-
-  const checkMsg = async (link) => {
-    let ret = false;
-    const tempMsgLinkRet = await convertToMsg(link);
-    TinyCon.log("tempMsgLinkRet", tempMsgLinkRet);
-    if (tempMsgLinkRet === "cancel") {
-      ret = false;
-    } else if (typeof tempMsgLinkRet === "string" && isValidAnyUrl(tempMsgLinkRet)) {
-      msgLink = tempMsgLinkRet;
-      ret = true;
-    } else if (typeof tempMsgLinkRet === "string" && tempMsgLinkRet.startsWith(`${location.origin}/`)) {
-      // Debug
-      msgLink = tempMsgLinkRet;
-      ret = true;
-    }
-    return ret;
   };
 
   const fetchShortLink = async () => {
     TinyCon.log(`Ori Link ${stateOriLink}`);
     let realOriLink = "";
-    let tinyLink;
     const trimOriLink = mTrim(stateOriLink);
     const suppleHttp = `http://${trimOriLink}`;
     if (trimOriLink === "") {
@@ -160,15 +104,21 @@ const Tiny = () => {
       return;
     } else if (isValidAnyUrl(trimOriLink)) {
       realOriLink = trimOriLink;
-    } else if (hashCodeToLink(trimOriLink)) {
+    } else if (trimOriLink.length <= 4 && isValidENCode(trimOriLink)) {
+      const link = `https:${linkBaseUrl}/t/${trimOriLink.toLowerCase()}`;
+      if (await confirmInput("检测到输入短字符，将跳转至：", link)) window.open(link);
       return;
     } else if (isValidHttpUrl(suppleHttp)) {
       realOriLink = suppleHttp;
-    } else if (await checkMsg(trimOriLink)) {
-      realOriLink = msgLink;
     } else {
-      msg("请输入正确的链接");
-      return;
+      const text = stripHtmlTags(trimOriLink);
+      const isTag = text !== trimOriLink;
+      if (!text) {
+        msg("不能为空");
+        return;
+      }
+      if (!await confirmInput(`检测到输入${isTag ? "标签" : "文字"}，将通过短链传递：`, text)) return;
+      realOriLink = updateQueryParam(location.href, "msg", text);
     }
     if (typeof realOriLink === "string" && realOriLink.includes(" ")) {
       TinyCon.log("Link Before Trim", realOriLink);
@@ -179,34 +129,41 @@ const Tiny = () => {
       return;
     }
     TinyCon.log("Ultimate", realOriLink);
+    const id = ++requestId.current;
     dispatch(linkActions.setOriLink(realOriLink));
+    dispatch(linkActions.setTinyLink(""));
+    dispatch(linkActions.setCopied(false));
     dispatch(linkActions.setBackupTinyLinks([]));
     dispatch(linkActions.setShowQRCode(false));
-    loadedLayer && window.layer.load(1);
+    const loading = loadedLayer && window.layer.load(1);
     try {
-      tinyLink = await getTinyLink(realOriLink);
+      const tinyLink = await getTinyLink(realOriLink);
+      if (id !== requestId.current) return;
+      if (!isValidHttpUrl(tinyLink)) {
+        msg("网络错误");
+        return;
+      }
       dispatch(linkActions.setTinyLink(tinyLink));
-      dispatch(linkActions.setCopied(false));
-      loadedLayer && window.layer.closeAll("loading");
       msg("成功");
     } catch (err) {
-      loadedLayer && window.layer.closeAll("loading");
-      msg("网络错误");
+      if (id === requestId.current) msg("网络错误");
       TinyCon.error(err);
       return;
+    } finally {
+      if (loadedLayer) window.layer.close(loading);
     }
     // QRCode
     if (typeof realOriLink === "string" && realOriLink.includes("http")) {
       dispatch(linkActions.setShowQRCode(true));
       setTimeout(() => {
-        convertUrlStringToQRCode(realOriLink);
+        if (id === requestId.current) convertUrlStringToQRCode(realOriLink);
       }, 200);
     }
     // Backup
     const bakLinks = [];
     if (foreignBaseUrl) {
       getTinyLink(realOriLink, foreignBaseUrl).then(link => {
-        if (isValidHttpUrl(link)) {
+        if (id === requestId.current && isValidHttpUrl(link)) {
           bakLinks.push({
             title: defaultTinyTitle,
             link,
@@ -226,15 +183,10 @@ const Tiny = () => {
     dispatch(linkActions.setOriLink(inputOriLink));
   };
 
-  const handleKeyDown = ({ key }) => {
-    if (key === "Enter") {
+  const handleKeyDown = event => {
+    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+      event.preventDefault();
       fetchShortLink();
-    }
-  };
-
-  const copyOneOfBackupTinys = (index) => {
-    if (backupTinyLinks[index]) {
-      dispatch(linkActions.markBackupTinyCopied(index));
     }
   };
 
@@ -259,9 +211,9 @@ const Tiny = () => {
     const { system } = getBrowserInfo();
     if (system !== "ios") {
       Object.assign(qrCodeParams, {
-        image: QRCodeFav,
+        image: QRCodeFavBase64,
         imageOptions: {
-          crossOrigin: "anonymous",
+          saveAsBlob: false,
           margin: 0,
         },
       });
@@ -289,8 +241,8 @@ const Tiny = () => {
         {/* Copy Button */}
         {
           stateTinyLink
-            ? <CopyToClipboard onCopy={() => dispatch(linkActions.setCopied(true))} text={stateTinyLink}>
-              <button>复制</button>
+            ? <CopyToClipboard text={stateTinyLink} onCopy={(_, success) => dispatch(linkActions.setCopied(success))}>
+              <button type="button">复制</button>
             </CopyToClipboard>
             : ""
         }
@@ -307,8 +259,9 @@ const Tiny = () => {
           <div className='generated-result is-backup' key={`${index}-${genHashCode(tiny.link)}`}>
             <span>{tiny.title} {index + 1}「{tiny.area}」：</span>
             <a href={tiny.link} target='_blank' title='备用链接'>{tiny.link}</a>
-            <CopyToClipboard onCopy={() => copyOneOfBackupTinys(index)} text={tiny.link}>
-              <button>复制</button>
+            <CopyToClipboard text={tiny.link}
+              onCopy={(_, success) => dispatch(linkActions.setBackupTinyCopied({ index, copied: success }))}>
+              <button type="button">复制</button>
             </CopyToClipboard>
             {
               tiny.copied ? <span className='copied'>已复制</span> : ""
@@ -345,11 +298,8 @@ const TinyInit = (selector = "", options = {
       </Provider>,
     );
     if (isGrayBackground) {
-      const styleStr = genStyleString("#tiny-box", [
-        "background-color: #eee",
-        "border-radius: 4px",
-      ]);
-      addStyle(styleStr);
+      container.style.backgroundColor = "#eee";
+      container.style.borderRadius = "4px";
     }
   }
 };
