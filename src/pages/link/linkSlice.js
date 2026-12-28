@@ -42,10 +42,10 @@ const linkSlice = createSlice({
       ...state,
       backupTinyLinks: action.payload,
     }),
-    markBackupTinyCopied: (state, action) => ({
+    setBackupTinyCopied: (state, action) => ({
       ...state,
       backupTinyLinks: state.backupTinyLinks.map((tiny, index) => (
-        index === action.payload ? { ...tiny, copied: true } : tiny
+        index === action.payload.index ? { ...tiny, copied: action.payload.copied } : tiny
       )),
     }),
   },

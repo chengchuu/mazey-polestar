@@ -7,8 +7,12 @@ export const getQueryParamUltimate = param => {
   return getQueryParam(param) || getQueryParam(underParam);
 };
 
-export const isHtmlTag = str => {
-  return /<([a-z]+)([^<]+)*(?:>(.*)<\/\1>|\s+\/>)/g.test(str);
+export const stripHtmlTags = str => {
+  // Leave plain text like List<T> alone. Parse HTML in an inert fragment.
+  if (!/<\/[a-z][\w:-]*\s*>|<[a-z][^<>]*\/>|<(?:br|hr|img)\b/i.test(str)) return str;
+  const template = document.createElement("template");
+  template.innerHTML = str;
+  return template.content.textContent;
 };
 
 export const isValidAnyUrl = url => {

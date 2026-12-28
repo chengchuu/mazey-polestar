@@ -26,6 +26,13 @@ const footerDivStyle = genStyleString(
 addStyle(listHideStyle + footerDivStyle, { id: "polestar-list" });
 
 let hideGuestBtnIndex = 0;
+let hideGuestBtnTimeout = 0;
+const stopGuestPolling = () => {
+  clearInterval(hideGuestBtnIndex);
+  clearTimeout(hideGuestBtnTimeout);
+  hideGuestBtnIndex = 0;
+  hideGuestBtnTimeout = 0;
+};
 const hideGuestBtn = () => {
   listCon.log(`run hideGuestBtn() with the index: ${hideGuestBtnIndex}`);
   const browseGuestBtn = document.evaluate(
@@ -37,16 +44,16 @@ const hideGuestBtn = () => {
   ).singleNodeValue;
   if (browseGuestBtn && browseGuestBtn.style) {
     browseGuestBtn.style.display = "none";
-    if (hideGuestBtnIndex) clearInterval(hideGuestBtnIndex);
+    stopGuestPolling();
   }
 };
 const timeToHideGuestBtn = () => {
-  if (location.href.includes("@login")) {
-    if (hideGuestBtnIndex) clearInterval(hideGuestBtnIndex);
+  stopGuestPolling();
+  const hashPath = location.hash.slice(1).split("?")[0];
+  const loginRoute = /(^|\/)@login\/?$/;
+  if (loginRoute.test(location.pathname) || loginRoute.test(hashPath)) {
     hideGuestBtnIndex = setInterval(hideGuestBtn, 200);
-    setTimeout(() => {
-      if (hideGuestBtnIndex) clearInterval(hideGuestBtnIndex);
-    }, 5000);
+    hideGuestBtnTimeout = setTimeout(stopGuestPolling, 5000);
   } else {
     listCon.log("the current page is not login page:", location.href);
   }

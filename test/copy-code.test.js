@@ -425,6 +425,10 @@ test("ineligible content and selection gestures do not write", async () => {
   click(runtime.document, childInteractive);
   click(runtime.document, selectable, { button: 1 });
   click(runtime.document, selectable, { ctrlKey: true });
+  click(runtime.document, selectable, { defaultPrevented: true, detail: 0 });
+  runtime.document.dispatch("keydown", { key: "Enter", target: selectable, isComposing: true });
+  runtime.document.dispatch("keydown", { key: "Enter", target: selectable, defaultPrevented: true });
+  click(runtime.document, selectable);
   const emptySpace = runtime.document.dispatch("keydown", { key: " ", target: empty });
   assert.equal(emptySpace.defaultPrevented, false);
   runtime.document.selection = {
@@ -622,6 +626,55 @@ test("mutations update owned labels and respect attributes changed by the page",
   cleanup();
   assert.equal(code.hasAttribute("role"), false);
   assert.equal(code.hasAttribute("aria-label"), false);
+});
+
+test("delayed copying cannot write replacement content", () => {
+  const writes = [];
+  const runtime = createRuntime({ clipboard: { writeText: async text => writes.push(text) } });
+  const code = runtime.document.append(new FakeElement("code", "original"));
+  runtime.window.MAZEY_COPY_CODE();
+  click(runtime.document, code);
+  code.textContent = "replacement";
+  runtime.advanceTimersByTime(300);
+  assert.deepEqual(writes, []);
+  click(runtime.document, code);
+  runtime.advanceTimersByTime(300);
+  assert.deepEqual(writes, ["replacement"]);
+});
+
+test("code follows changes to its container's editing and interaction state", () => {
+  const runtime = createRuntime();
+  const wrapper = runtime.document.append(new FakeElement("a"));
+  const code = wrapper.appendChild(new FakeElement("code", "text"));
+  runtime.window.MAZEY_COPY_CODE();
+  const refresh = () => runtime.observers[0].trigger([{ type: "attributes", target: wrapper }]);
+  for (const [attribute, value] of [["contenteditable", "true"], ["href", "/example"]]) {
+    wrapper.setAttribute(attribute, value);
+    refresh();
+    assert.equal(code.hasAttribute("role"), false);
+    assert.equal(code.hasAttribute("tabindex"), false);
+    wrapper.removeAttribute(attribute);
+    refresh();
+    assert.equal(code.getAttribute("role"), "button");
+  }
+});
+
+test("removed code subtrees relinquish owned attributes and can be enhanced again", () => {
+  const runtime = createRuntime();
+  const wrapper = runtime.document.append(new FakeElement("div"));
+  const code = wrapper.appendChild(new FakeElement("code", "sample"));
+  runtime.window.MAZEY_COPY_CODE();
+  code.setAttribute("aria-label", "Page label");
+  runtime.document.documentElement.removeChild(wrapper);
+  runtime.observers[0].trigger([{ removedNodes: [wrapper] }]);
+  assert.equal(code.hasAttribute("tabindex"), false);
+  assert.equal(code.hasAttribute("role"), false);
+  assert.equal(code.getAttribute("aria-label"), "Page label");
+
+  runtime.document.append(wrapper);
+  runtime.observers[0].trigger([{ addedNodes: [wrapper] }]);
+  assert.equal(code.getAttribute("role"), "button");
+  assert.equal(code.getAttribute("aria-label"), "Page label");
 });
 
 test("removing an interactive descendant makes code eligible", () => {
