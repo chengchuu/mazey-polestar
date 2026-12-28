@@ -216,9 +216,11 @@ function cancelPendingPointerCopy (registration) {
 
 function schedulePointerCopy (registration, code, target) {
   cancelPendingPointerCopy(registration);
+  const text = code.textContent;
   registration.pointerCopyTimer = registration.document.defaultView.setTimeout(() => {
     registration.pointerCopyTimer = null;
-    if (!registration.document.documentElement.contains(code)) return;
+    if (!registration.document.documentElement.contains(code) || code.textContent !== text) return;
+    if (selectionIntersectsCode(registration.document, code)) return;
     activateCode(registration, code, target);
   }, POINTER_COPY_DELAY_MS);
 }
@@ -275,7 +277,8 @@ function handleClick (registration, event) {
     cancelPendingPointerCopy(registration);
     return;
   }
-  if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.defaultPrevented || event.button !== 0) return;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (selectionIntersectsCode(registration.document, code)) return;
   if (!isEligibleCode(registration, code, event.target) || code.textContent === "") return;
   if (event.detail === 0) {
@@ -287,6 +290,7 @@ function handleClick (registration, event) {
 }
 
 function handleKeyDown (registration, event) {
+  if (event.defaultPrevented || event.isComposing) return;
   if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (event.key !== "Enter" && event.key !== " " && event.key !== "Spacebar") return;
 
@@ -302,17 +306,20 @@ function refreshMutation (registration, mutation) {
   const codes = new Set();
   const targetCode = findCodeElement(mutation.target);
   if (targetCode) codes.add(targetCode);
-  for (const node of mutation.addedNodes || []) {
-    const element = node && node.nodeType === 1 ? node : node && node.parentElement;
-    if (!element) continue;
-    const ancestorCode = findCodeElement(element);
-    if (ancestorCode) codes.add(ancestorCode);
-    if (isCodeElement(element)) codes.add(element);
-    if (typeof element.querySelectorAll === "function") {
-      for (const code of element.querySelectorAll("code")) codes.add(code);
+  if (mutation.type === "attributes") {
+    for (const code of mutation.target.querySelectorAll("code")) codes.add(code);
+  }
+  for (const nodes of [mutation.addedNodes, mutation.removedNodes]) {
+    for (const node of nodes || []) {
+      if (node.nodeType !== 1) continue;
+      if (isCodeElement(node)) codes.add(node);
+      for (const code of node.querySelectorAll("code")) codes.add(code);
     }
   }
-  for (const code of codes) enhanceCode(registration, code);
+  for (const code of codes) {
+    if (registration.document.documentElement.contains(code)) enhanceCode(registration, code);
+    else restoreOwnedAttributes(registration, code);
+  }
 }
 
 function startRegistration (registration) {
@@ -330,6 +337,7 @@ function startRegistration (registration) {
       for (const mutation of mutations) refreshMutation(registration, mutation);
     });
     registration.observer.observe(document.documentElement, {
+      attributeFilter: ["contenteditable", "href", "controls", "role", "tabindex"],
       characterData: true,
       childList: true,
       subtree: true,

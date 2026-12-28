@@ -12,7 +12,12 @@ if (realjQuery) {
   $(".wiki-content td.confluenceTd>a").after("<br />");
   $(".entry-content td>a").after("<br />");
   let userName, zhUserName;
-  const enUserName = getCookie("username") || "unknown";
+  let enUserName;
+  try {
+    enUserName = getCookie("username") || "unknown";
+  } catch (error) {
+    ConCon.log("Cookie access unavailable", error);
+  }
   const zhUserNameDom = $("#user-menu-link");
   if (zhUserNameDom.length) {
     zhUserName = zhUserNameDom.attr("title");
@@ -41,31 +46,40 @@ if (realjQuery) {
       content: toBase64(`「${userName}」visited「[${pageTitle}](${location.href})」at「${formatDate(new Date(), "yyyy-MM-dd hh:mm:ss")}」v02`),
     }),
   };
-  $.ajax(settings).done(function (response) {
-    ConCon.log(response);
-  });
-  function addIconToA (selector = ".wiki-content") {
-    const aDom = $(`${selector} a`);
-    if (aDom.length) {
-      aDom.each(function () {
-        const href = $(this).text();
-        if (href.includes("#date-")) {
-          const imgSrc = decodeURIComponent("https%3A%2F%2Fi.mazey.net%2Fuploads%2F2023%2F04%2Fdate-blue.png");
-          $(this).html($(this).html().replace("#date-", `<img src="${imgSrc}" />`));
-          $(this).css({
-            alignItems: "center",
-            flexWrap: "wrap",
-          });
-          const len = "0.8em";
-          $(this).find("img").css({
-            width: len,
-            height: len,
-            marginLeft: "0.2em",
-            marginRight: "0.1em",
-          });
-        }
-      });
+  if (enUserName) {
+    $.ajax(settings).done(function (response) {
+      ConCon.log(response);
+    });
+  }
+  // Split only text nodes so marker-like URLs, attributes and event listeners survive.
+  function replaceMarker (root, marker, createElement, firstOnly = false) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const index = node.data.indexOf(marker);
+      if (index < 0 || node.parentElement.closest("script, style, textarea")) continue;
+      const rest = node.splitText(index);
+      rest.deleteData(0, marker.length);
+      rest.parentNode.insertBefore(createElement(), rest);
+      if (firstOnly) return;
     }
+  }
+  function addIconToA (selector = ".wiki-content") {
+    $(`${selector} a:contains('#date-')`).each(function () {
+      replaceMarker(this, "#date-", () => {
+        const icon = document.createElement("img");
+        icon.src = decodeURIComponent("https%3A%2F%2Fi.mazey.net%2Fuploads%2F2023%2F04%2Fdate-blue.png");
+        icon.alt = "";
+        $(this).css({ alignItems: "center", flexWrap: "wrap" });
+        $(icon).css({
+          width: "0.8em",
+          height: "0.8em",
+          marginLeft: "0.2em",
+          marginRight: "0.1em",
+        });
+        return icon;
+      }, true);
+    });
   }
   addIconToA();
   addIconToA(".entry-content");
@@ -77,18 +91,21 @@ if (realjQuery) {
       ConCon.log("setImgWidthHeight error", err);
     }
   });
+  function createLineBreak () {
+    const br = document.createElement("br");
+    br.style.display = "inline";
+    return br;
+  }
   function replaceBrWithLineBreak (className) {
     if (!$("." + className).length) {
       return;
     }
     $("." + className + " table td:contains('Br')").each(function () {
-      if ($(this).text().match(/(Browser|Break|Brave|Break)/)) return;
-      const html = $(this).html().replace(/Br/g, "<br style=\"display: inline;\" />");
-      $(this).html(html);
+      if (/Browser|Break|Brave/.test(this.textContent)) return;
+      replaceMarker(this, "Br", createLineBreak);
     });
     $("." + className + " table td:contains('BRR')").each(function () {
-      const html = $(this).html().replace(/BRR/g, "<br style=\"display: inline;\" />");
-      $(this).html(html);
+      replaceMarker(this, "BRR", createLineBreak);
     });
   }
   replaceBrWithLineBreak("wiki-content");

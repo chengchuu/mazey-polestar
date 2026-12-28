@@ -25,6 +25,8 @@ For local dependency operations, use pnpm; run project scripts and inspect packa
 
 `.github/workflows/publish-npm.yml` uses Node.js 22 and `npm install` without npm dependency caching. It runs `npm run build --if-present` and `npm test`; because `build` is a no-op, the workflow does not regenerate entry bundles. A push to `release/v*` runs the publish job after tests; pull requests and manual dispatch run the test job only. Rebuild and review tracked `lib/` artifacts for source changes before a release.
 
+Both jobs use npm 11.18.0. The publish job grants `id-token: write` for npm trusted publishing, retains `GITHUB_TOKEN` authentication for GitHub Packages, and has `contents: write` for release tags. The package repository URL must match the publishing repository for npm provenance.
+
 ## Coding Style & Naming Conventions
 
 JavaScript uses ESLint Standard style with repository overrides: 2-space indentation, semicolons required, double quotes, `const`/`let` instead of `var`, and a 120-character warning limit. Use ES modules in `src/` and CommonJS in Webpack/config files. Name page folders by `ENTRY` because Webpack resolves `./src/pages/${ENTRY}/index.js`. Keep userscript selectors, storage keys, and metadata centralized.
@@ -35,8 +37,9 @@ The Redirect entry is served at `127.0.0.1:4131/redirect.js` without a reload
 client. Its consuming HTML lives in `pages`, with Base CSS from `mazey.css`.
 The deferred entry initializes the four `redirect*` element IDs supplied by the
 page. Preserve exact Mazey `isValidUrl()` acceptance, one nonempty query value,
-text-only destination rendering, and navigation only through Continue. Refresh
-manually after changes; no backend integration belongs to this module.
+text-only destination rendering, and navigation only when the user activates
+the destination link or Continue. Refresh manually after changes. No backend
+integration belongs to this module.
 
 For source changes, run `npm test`, a no-fix ESLint check such as `./node_modules/.bin/eslint src --ext .js`, and the relevant build. `npm run lint:fix` writes source files. The WordPress regression test keeps the compatibility entry and committed artifact log-only while the legacy source remains outside active build paths. For `webhook`, run `npm run build:webhook` and manually verify metadata, selectors, storage behavior, and endpoint setup in Tampermonkey. For `link`, run `npm run dev` with the sibling HTML and CSS development servers, then check `127.0.0.1:4130/link/` in a browser. Name new tests with a `.test.js` suffix.
 

@@ -1,6 +1,6 @@
 {
   "name": "mazey-polestar",
-  "version": "1.3.9",
+  "version": "1.4.0",
   "description": "A Demo for Webpack Build",
   "main": "lib/index.js",
   "files": [
@@ -27,7 +27,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/chengchuu/webpack-build-demo.git"
+    "url": "git+https://github.com/chengchuu/mazey-polestar.git"
   },
   "keywords": [
     "function",

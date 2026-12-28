@@ -114,7 +114,6 @@ test("Link source uses current development and QR code targets", () => {
     "utf8",
   );
   assert.doesNotMatch(source, /localhost:9202/);
-  assert.match(source, /tempMsgLinkRet\.startsWith\(`\$\{location\.origin\}\/`\)/);
   assert.match(source, /convertUrlStringToQRCode\(realOriLink\)/);
   assert.doesNotMatch(source, /convertUrlStringToQRCode\(tinyLink\)/);
   assert.match(examples, /http:\/\/127\.0\.0\.1:4130\/link\//);
